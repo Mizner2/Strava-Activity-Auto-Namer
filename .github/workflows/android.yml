@@ -28,9 +28,16 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: wrapper
 
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
+      - name: Ensure Gradle wrapper exists
+        run: |
+          if [ ! -f ./gradlew ]; then
+            GRADLE_VER=$(sed -n 's/.*gradle-\([0-9.]*\)-.*/\1/p' gradle/wrapper/gradle-wrapper.properties | head -n1)
+            gradle wrapper --gradle-version "${GRADLE_VER:-8.14}" --distribution-type bin
+          fi
+          chmod +x ./gradlew
 
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --no-daemon
