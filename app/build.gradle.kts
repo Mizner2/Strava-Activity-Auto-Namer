@@ -12,7 +12,10 @@ val localProps = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-fun secret(key: String) = "\"${localProps.getProperty(key, "").trim()}\""
+fun secret(key: String): String {
+    val value = localProps.getProperty(key) ?: System.getenv(key) ?: ""
+    return "\"${value.trim()}\""
+}
 
 android {
     namespace = "com.example.stravaautonamer"
