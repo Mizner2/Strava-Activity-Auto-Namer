@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
                             onClick = { app.oauth.launch(this@MainActivity) },
                             enabled = app.oauth.isConfigured
                         ) { Text("Connect Strava Account") }
-                        Button(onClick = { run { app.accountRepository.addDemoAccount() } }) {
+                        Button(onClick = { runUi { app.accountRepository.addDemoAccount() } }) {
                             Text("Use Demo Mode")
                         }
                         Button(onClick = ::loadActivities, enabled = active != null) {
@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleRedirect(intent: Intent) {
         when (val result = app.oauth.parseRedirect(intent.data)) {
-            is OAuthResult.Success -> run {
+            is OAuthResult.Success -> runUi {
                 app.accountRepository.addFromCode(result.code)
                 message = "Connected"
             }
@@ -84,13 +84,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun loadActivities() = run {
-        val id = app.accountRepository.activeAthleteId.value ?: return@run
+    private fun loadActivities() = runUi {
+        val id = app.accountRepository.activeAthleteId.value ?: return@runUi
         val list = app.accountRepository.withApi(id) { auth -> listActivities(auth, 1, 5) }
         message = list.joinToString("\n") { it.name }.ifEmpty { "No activities" }
     }
 
-    private fun run(block: suspend () -> Unit) {
+    private fun runUi(block: suspend () -> Unit) {
         lifecycleScope.launch {
             try {
                 block()
