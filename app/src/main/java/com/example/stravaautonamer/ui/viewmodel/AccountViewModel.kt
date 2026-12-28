@@ -44,10 +44,7 @@ class AccountViewModel(
         }
     }
 
-    fun useDemo() = attempt {
-        accountRepo.addDemoAccount()
-        routeRepo.seedDemoRoutes()
-    }
+    fun useDemo() = attempt { accountRepo.addDemoAccount() }
 
     fun select(athleteId: Long) = accountRepo.select(athleteId)
 
