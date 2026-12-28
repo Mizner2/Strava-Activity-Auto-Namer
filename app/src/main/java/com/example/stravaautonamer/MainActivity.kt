@@ -5,63 +5,89 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
-import com.example.stravaautonamer.auth.OAuthResult
-import kotlinx.coroutines.launch
+import com.example.stravaautonamer.data.repository.AccountRepository
+import com.example.stravaautonamer.ui.viewmodel.AccountViewModel
+import com.example.stravaautonamer.ui.viewmodel.DashboardViewModel
+import com.example.stravaautonamer.ui.viewmodel.HistoryViewModel
 
 class MainActivity : ComponentActivity() {
-    private val app get() = application as StravaAutoNamerApp
-    private var message by mutableStateOf("Batch 2 ready")
+    private val accountVm: AccountViewModel by viewModels { AccountViewModel.Factory }
+    private val dashboardVm: DashboardViewModel by viewModels { DashboardViewModel.Factory }
+    private val historyVm: HistoryViewModel by viewModels { HistoryViewModel.Factory }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) handleRedirect(intent)
+        if (savedInstanceState == null) accountVm.onRedirect(intent.data)
 
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    val accounts by app.accountRepository.accounts
-                        .collectAsStateWithLifecycle(emptyList())
-                    val active by app.accountRepository.activeAthleteId
-                        .collectAsStateWithLifecycle()
+                    val dashboard by dashboardVm.state.collectAsStateWithLifecycle()
+                    val history by historyVm.state.collectAsStateWithLifecycle()
+                    val accountMessage by accountVm.message.collectAsStateWithLifecycle()
 
                     Column(
-                        Modifier.safeDrawingPadding().padding(16.dp),
+                        Modifier
+                            .safeDrawingPadding()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        accounts.forEach { account ->
-                            TextButton(onClick = { app.accountRepository.select(account.athleteId) }) {
-                                val mark = if (account.athleteId == active) "✓ " else ""
-                                Text(mark + account.displayName)
-                            }
+                        Text("Athlete: ${dashboard.athleteName}")
+                        Button(onClick = { accountVm.useDemo() }) { Text("Use Demo Mode") }
+                        Button(onClick = { accountVm.remove(AccountRepository.DEMO_ID) }) {
+                            Text("Reset demo")
                         }
                         Button(
-                            onClick = { app.oauth.launch(this@MainActivity) },
-                            enabled = app.oauth.isConfigured
+                            onClick = { accountVm.connect(this@MainActivity) },
+                            enabled = accountVm.isOAuthConfigured
                         ) { Text("Connect Strava Account") }
-                        Button(onClick = { runUi { app.accountRepository.addDemoAccount() } }) {
-                            Text("Use Demo Mode")
+                        accountMessage?.let { Text(it) }
+
+                        Text("Recent matches (tap to rename)")
+                        dashboard.proposals.forEach { proposal ->
+                            Button(onClick = {
+                                dashboardVm.open(proposal.match.activity.id)
+                                dashboardVm.renameSelected()
+                            }) {
+                                Text("${proposal.match.activity.name} → ${proposal.proposedName}")
+                            }
                         }
-                        Button(onClick = ::loadActivities, enabled = active != null) {
-                            Text("Test: load activities")
+                        dashboard.progress?.let { Text(it) }
+                        dashboard.message?.let { Text(it) }
+
+                        Button(onClick = { historyVm.search("15") }, enabled = !history.busy) {
+                            Text("Search last 15")
                         }
-                        Text(message)
+                        history.rows.forEach { row ->
+                            Button(onClick = { historyVm.toggle(row.match.activity.id) }) {
+                                Text(row.proposedName?.let { "✓ $it" } ?: "Not selected")
+                            }
+                        }
+                        if (history.searched) {
+                            Text("Found ${history.matches.size}")
+                            Button(onClick = { historyVm.renameSelected() }) {
+                                Text("Rename selected")
+                            }
+                        }
+                        history.progress?.let { Text(it) }
+                        history.message?.let { Text(it) }
                     }
                 }
             }
@@ -70,33 +96,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleRedirect(intent)
-    }
-
-    private fun handleRedirect(intent: Intent) {
-        when (val result = app.oauth.parseRedirect(intent.data)) {
-            is OAuthResult.Success -> runUi {
-                app.accountRepository.addFromCode(result.code)
-                message = "Connected"
-            }
-            is OAuthResult.Failure -> message = result.message
-            null -> Unit
-        }
-    }
-
-    private fun loadActivities() = runUi {
-        val id = app.accountRepository.activeAthleteId.value ?: return@runUi
-        val list = app.accountRepository.withApi(id) { auth -> listActivities(auth, 1, 5) }
-        message = list.joinToString("\n") { it.name }.ifEmpty { "No activities" }
-    }
-
-    private fun runUi(block: suspend () -> Unit) {
-        lifecycleScope.launch {
-            try {
-                block()
-            } catch (e: Exception) {
-                message = "Error: ${e.message}"
-            }
-        }
+        accountVm.onRedirect(intent.data)
     }
 }
