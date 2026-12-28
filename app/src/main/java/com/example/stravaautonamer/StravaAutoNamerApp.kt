@@ -9,10 +9,12 @@ import com.example.stravaautonamer.data.remote.DemoStravaApi
 import com.example.stravaautonamer.data.remote.NetworkModule
 import com.example.stravaautonamer.data.remote.RateLimitTracker
 import com.example.stravaautonamer.data.repository.AccountRepository
+import com.example.stravaautonamer.data.repository.ActivityRepository
+import com.example.stravaautonamer.data.repository.RouteRepository
 
 class StravaAutoNamerApp : Application() {
     val database: AppDatabase by lazy { AppDatabase.create(this) }
-    val rateLimits = RateLimitTracker()
+    private val rateLimits = RateLimitTracker()
 
     val oauth: StravaOAuth by lazy {
         StravaOAuth(this, BuildConfig.STRAVA_CLIENT_ID, BuildConfig.STRAVA_REDIRECT_URI)
@@ -28,6 +30,14 @@ class StravaAutoNamerApp : Application() {
             cipher = TokenCipher(),
             clientId = BuildConfig.STRAVA_CLIENT_ID,
             clientSecret = BuildConfig.STRAVA_CLIENT_SECRET
+        )
+    }
+
+    val routeRepository: RouteRepository by lazy { RouteRepository(database.routeDao()) }
+
+    val activityRepository: ActivityRepository by lazy {
+        ActivityRepository(
+            accountRepository, routeRepository, database.processedActivityDao(), rateLimits
         )
     }
 }
