@@ -35,9 +35,14 @@ class StravaAutoNamerApp : Application() {
 
     val routeRepository: RouteRepository by lazy { RouteRepository(database.routeDao()) }
 
+    val gpxLibrary: com.example.stravaautonamer.data.repository.GpxLibrary by lazy {
+        com.example.stravaautonamer.data.repository.GpxLibrary(this)
+    }
+
     val activityRepository: ActivityRepository by lazy {
         ActivityRepository(
-            accountRepository, routeRepository, database.processedActivityDao(), rateLimits
+            accountRepository, routeRepository, database.processedActivityDao(), rateLimits,
+            gpxLibrary
         )
     }
 }
